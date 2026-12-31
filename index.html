@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="Gambar Udara — Aplikasi menggambar dan mewarnai di udara pakai kamera depan HP dengan deteksi jari dan fitur isi warna (bucket fill)." />
+  <meta name="theme-color" content="#141316" />
+  <title>Gambar Udara — Lukis &amp; Warnai Pakai Jari</title>
+  <style>
+    :root {
+      --bg: #141316;
+      --surface: rgba(24, 23, 28, 0.86);
+      --surface-solid: #1c1b20;
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #f6f6f7;
+      --muted: #a8a6b0;
+      --accent: #38bdf8;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      touch-action: none;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #141316;
+    }
+
+    #camera-video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #scene-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    /* Top Header */
+    .hud-top {
+      position: fixed;
+      top: calc(10px + var(--safe-top));
+      left: 10px;
+      right: 10px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .hud-top > * {
+      pointer-events: auto;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      padding: 6px 11px;
+      border-radius: 999px;
+    }
+
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .brand-dot.live {
+      background: var(--emerald);
+      box-shadow: 0 0 9px rgba(52, 211, 153, 0.75);
+    }
+
+    .brand-dot.touch {
+      background: var(--accent);
+      box-shadow: 0 0 9px rgba(56, 189, 248, 0.75);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .icon-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--text);
+      height: 35px;
+      min-width: 35px;
+      padding: 0 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.18s ease;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.94);
+    }
+
+    .icon-btn:disabled {
+      opacity: 0.4;
+      pointer-events: none;
+    }
+
+    .icon-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #bae6fd;
+    }
+
+    /* Live Gesture Status */
+    .status-pill {
+      position: fixed;
+      top: calc(54px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 18;
+      background: rgba(20, 19, 22, 0.76);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 13px;
+      border-radius: 999px;
+      white-space: nowrap;
+      max-width: calc(100vw - 24px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+
+    /* Toast Warning */
+    .toast {
+      position: fixed;
+      top: calc(92px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      z-index: 30;
+      background: rgba(245, 158, 11, 0.94);
+      color: #1c1004;
+      font-size: 12.5px;
+      font-weight: 800;
+      padding: 8px 14px;
+      border-radius: 12px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      max-width: calc(100vw - 28px);
+      text-align: center;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Bottom Palette & Tool Dock */
+    .hud-bottom {
+      position: fixed;
+      bottom: calc(10px + var(--safe-bottom));
+      left: 10px;
+      right: 10px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      pointer-events: none;
+    }
+
+    .hud-bottom > * {
+      pointer-events: auto;
+    }
+
+    .dock-card {
+      width: 100%;
+      max-width: 540px;
+      background: var(--surface);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tool-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      overflow-x: auto;
+    }
+
+    .tool-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .tool-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--muted);
+      padding: 7px 11px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+
+    .tool-btn.active {
+      background: var(--text);
+      color: #141316;
+      border-color: var(--text);
+      box-shadow: 0 3px 12px rgba(255, 255, 255, 0.2);
+    }
+
+    .tool-btn:active {
+      transform: scale(0.95);
+    }
+
+    .size-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.05);
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .size-btn.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.2);
+    }
+
+    .size-dot {
+      border-radius: 50%;
+      background: var(--text);
+      display: block;
+    }
+
+    .palette-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      overflow-x: auto;
+      padding: 2px 2px 1px;
+      scrollbar-width: none;
+    }
+
+    .palette-row::-webkit-scrollbar {
+      display: none;
+    }
+
+    .swatch {
+      appearance: none;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+    }
+
+    .swatch.active {
+      transform: scale(1.16);
+      border-color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.85);
+    }
+
+    /* Welcome Overlay */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: radial-gradient(circle at 50% 25%, rgba(30, 36, 48, 0.96), rgba(14, 14, 18, 0.98));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      transition: opacity 0.28s ease, visibility 0.28s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .welcome-card {
+      width: 100%;
+      max-width: 410px;
+      background: linear-gradient(180deg, rgba(30, 31, 38, 0.97), rgba(20, 20, 24, 0.98));
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 24px;
+      padding: 24px 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .welcome-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .welcome-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #38bdf8, #0284c7);
+      color: #082032;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: 900;
+      flex-shrink: 0;
+    }
+
+    .welcome-card h2 {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .welcome-card .subtitle {
+      margin: 3px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .guide-list {
+      margin: 16px 0 20px;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .guide-item {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 13px;
+      padding: 10px 12px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #e6e6eb;
+    }
+
+    .guide-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.2);
+      color: #7dd3fc;
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .btn-primary {
+      appearance: none;
+      width: 100%;
+      border: none;
+      border-radius: 14px;
+      padding: 14px 16px;
+      background: linear-gradient(135deg, #38bdf8, #0284c7);
+      color: #061b29;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 10px 24px rgba(2, 132, 199, 0.3);
+      transition: transform 0.12s ease;
+    }
+
+    .btn-primary:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+
+    .btn-secondary {
+      appearance: none;
+      width: 100%;
+      margin-top: 10px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 16px;
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .error-msg {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+      font-size: 12.5px;
+      line-height: 1.4;
+      display: none;
+    }
+
+    .error-msg.show {
+      display: block;
+    }
+
+    /* Help Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-backdrop.show {
+      display: flex;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 390px;
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+    }
+
+    .modal-box h3 {
+      margin: 0 0 10px;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .modal-box p {
+      margin: 0 0 10px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: #dfdfe6;
+    }
+  </style>
+</head>
+<body>
+  <main id="stage" aria-label="Kanvas Gambar Udara">
+    <video id="camera-video" playsinline muted autoplay></video>
+    <canvas id="scene-canvas"></canvas>
+
+    <!-- Top Bar -->
+    <header class="hud-top">
+      <div class="brand">
+        <span id="status-dot" class="brand-dot" aria-hidden="true"></span>
+        <h1>Gambar Udara</h1>
+      </div>
+      <div class="top-actions">
+        <button id="btn-bg-mode" class="icon-btn" type="button" title="Ganti Latar Kamera / Kertas Putih">Kertas</button>
+        <button id="btn-undo" class="icon-btn" type="button" title="Batalkan langkah terakhir" disabled>&#8630; Undo</button>
+        <button id="btn-clear" class="icon-btn" type="button" title="Hapus semua">Hapus</button>
+        <button id="btn-save" class="icon-btn" type="button" title="Simpan gambar PNG">Simpan</button>
+        <button id="btn-help" class="icon-btn" type="button" title="Cara Main">?</button>
+      </div>
+    </header>
+
+    <!-- Live Gesture Pill -->
+    <div id="status-pill" class="status-pill">Siap menggambar di udara!</div>
+
+    <!-- Warning Toast -->
+    <div id="toast" class="toast" role="status"></div>
+
+    <!-- Bottom Tool & Color Dock -->
+    <section class="hud-bottom" aria-label="Alat gambar dan pilihan warna">
+      <div class="dock-card">
+        <div class="tool-row">
+          <div class="tool-group" role="group" aria-label="Pilih alat">
+            <button id="tool-brush" class="tool-btn active" type="button">&#9998; Kuas</button>
+            <button id="tool-fill" class="tool-btn" type="button">&#128167; Isi Warna</button>
+            <button id="tool-eraser" class="tool-btn" type="button">&#9003; Hapus</button>
+          </div>
+          <div class="tool-group" role="group" aria-label="Ukuran kuas">
+            <button class="size-btn" data-size="5" type="button" title="Tipis">
+              <span class="size-dot" style="width:6px;height:6px;"></span>
+            </button>
+            <button class="size-btn active" data-size="11" type="button" title="Sedang">
+              <span class="size-dot" style="width:11px;height:11px;"></span>
+            </button>
+            <button class="size-btn" data-size="20" type="button" title="Tebal">
+              <span class="size-dot" style="width:17px;height:17px;"></span>
+            </button>
+          </div>
+        </div>
+
+        <div id="palette-row" class="palette-row" role="group" aria-label="Pilih warna"></div>
+      </div>
+    </section>
+
+    <!-- Welcome Overlay -->
+    <div id="welcome-overlay" class="overlay">
+      <div class="welcome-card">
+        <div class="welcome-header">
+          <div class="welcome-icon" aria-hidden="true">&#9998;</div>
+          <div>
+            <h2>Gambar Udara</h2>
+            <p class="subtitle">Lukis &amp; warnai di udara pakai kamera depan HP</p>
+          </div>
+        </div>
+
+        <ul class="guide-list">
+          <li class="guide-item">
+            <span class="guide-num">1</span>
+            <span><strong>1 Jari Telunjuk (&#9757;):</strong> Menggambar di udara! Kalau kamu menggambar lingkaran dan ujungnya hampir bertemu, celah kecil otomatis ditutup rapat.</span>
+          </li>
+          <li class="guide-item">
+            <span class="guide-num">2</span>
+            <span><strong>2 Jari (&#9996;) / Buka Tangan (&#9995;):</strong> Pindah posisi kursor <em>tanpa mencoret</em>.</span>
+          </li>
+          <li class="guide-item">
+            <span class="guide-num">3</span>
+            <span><strong>Mewarnai Dalam Bentuk (Isi Warna):</strong> Pilih tombol <strong>Isi Warna</strong>, arahkan telunjuk ke dalam lingkaran lalu <strong>jepit jempol+telunjuk</strong> (atau tahan diam sebentar / tap layar) — langsung penuh warna!</span>
+          </li>
+        </ul>
+
+        <button id="btn-start-camera" class="btn-primary" type="button">
+          Mulai Kamera Depan
+        </button>
+        <button id="btn-start-touch" class="btn-secondary" type="button">
+          Coba Tanpa Kamera (Sentuh Layar)
+        </button>
+
+        <div id="error-msg" class="error-msg" role="alert"></div>
+      </div>
+    </div>
+
+    <!-- Help Modal -->
+    <div id="help-modal" class="modal-backdrop">
+      <div class="modal-box">
+        <h3>Cara Main Gambar Udara</h3>
+        <p><strong>1. Menggambar (Mode Kuas):</strong><br/>Acungkan <strong>1 jari telunjuk</strong> saja (jari tengah, manis, kelingking ditekuk) untuk menggambar. Angkat <strong>2 jari (✌️)</strong> atau buka telapak tangan untuk berhenti menggambar.</p>
+        <p><strong>2. Mewarnai di Dalam Lingkaran (Mode Isi Warna):</strong><br/>Pilih <strong>Isi Warna</strong> + pilih warna di palet bawah. Arahkan ujung telunjuk ke bagian dalam lingkaran lalu <strong>jepit jempol &amp; telunjuk</strong> (atau diamkan ujung telunjuk ~0.6 detik di dalam lingkaran, atau langsung <strong>tap layar</strong>) — area dalam langsung terisi penuh!</p>
+        <p><strong>3. Tips:</strong> Tekan tombol <strong>Kertas</strong> di pojok atas jika ingin melihat hasil lukisan di atas kertas putih polos, lalu tekan <strong>Simpan</strong> untuk mengunduh gambar PNG.</p>
+        <button id="btn-close-help" class="btn-primary" type="button" style="margin-top:8px;">Mengerti</button>
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    // =========================================================================
+    // 1. COLORS, DOM & OFFSCREEN DRAWING CANVAS
+    // =========================================================================
+    const PALETTE = [
+      { name: 'Merah', hex: '#ef4444' },
+      { name: 'Oranye', hex: '#f97316' },
+      { name: 'Kuning', hex: '#facc15' },
+      { name: 'Hijau Muda', hex: '#4ade80' },
+      { name: 'Hijau', hex: '#10b981' },
+      { name: 'Biru Langit', hex: '#38bdf8' },
+      { name: 'Biru', hex: '#3b82f6' },
+      { name: 'Ungu', hex: '#a855f7' },
+      { name: 'Pink', hex: '#ec4899' },
+      { name: 'Putih', hex: '#ffffff' },
+      { name: 'Hitam', hex: '#171717' }
+    ];
+
+    const video = document.getElementById('camera-video');
+    const sceneCanvas = document.getElementById('scene-canvas');
+    const sceneCtx = sceneCanvas.getContext('2d');
+
+    // Dedicated transparent drawing canvas so Flood Fill operates ONLY on user drawings (never camera pixels!)
+    const drawCanvas = document.createElement('canvas');
+    const drawCtx = drawCanvas.getContext('2d', { willReadFrequently: true });
+
+    const statusDot = document.getElementById('status-dot');
+    const statusPill = document.getElementById('status-pill');
+    const toastEl = document.getElementById('toast');
+    const paletteRow = document.getElementById('palette-row');
+
+    const toolBrushBtn = document.getElementById('tool-brush');
+    const toolFillBtn = document.getElementById('tool-fill');
+    const toolEraserBtn = document.getElementById('tool-eraser');
+    const sizeBtns = document.querySelectorAll('.size-btn');
+
+    const btnBgMode = document.getElementById('btn-bg-mode');
+    const btnUndo = document.getElementById('btn-undo');
+    const btnClear = document.getElementById('btn-clear');
+    const btnSave = document.getElementById('btn-save');
+    const btnHelp = document.getElementById('btn-help');
+    const btnCloseHelp = document.getElementById('btn-close-help');
+    const helpModal = document.getElementById('help-modal');
+
+    const welcomeOverlay = document.getElementById('welcome-overlay');
+    const btnStartCamera = document.getElementById('btn-start-camera');
+    const btnStartTouch = document.getElementById('btn-start-touch');
+    const errorMsg = document.getElementById('error-msg');
+
+    // State
+    let inputSource = 'idle'; // 'idle' | 'camera' | 'touch'
+    let tool = 'brush'; // 'brush' | 'fill' | 'eraser'
+    let currentColor = PALETTE[0].hex;
+    let brushSize = 11;
+    let paperMode = false; // false = AR camera, true = clean white paper
+
+    let handLandmarker = null;
+    let currentStream = null;
+    let lastVideoTime = -1;
+    let toastTimer = null;
+
+    // Logical canvas dimensions (1:1 CSS pixels, fast for flood fill on phones!)
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
+    // Scale factor for drawCanvas so flood fill stays super fast (<15ms) even on high-DPI phones
+    let drawScale = 1;
+
+    // Undo history (stores ImageData snapshots of drawCanvas)
+    const undoStack = [];
+    const MAX_UNDO = 18;
+
+    // Active stroke state (both camera & touch)
+    let isDrawingStroke = false;
+    let lastDrawPt = null;
+    let strokeStartPt = null;
+    let strokeLength = 0;
+
+    // Hand cursor & gesture state
+    let latestHandPts = null;
+    const cursor = {
+      visible: false,
+      x: viewW * 0.5,
+      y: viewH * 0.5,
+      smoothX: viewW * 0.5,
+      smoothY: viewH * 0.5,
+      gesture: 'none', // 'draw' | 'hover' | 'pinch' | 'none'
+      wasPinching: false,
+      dwellStart: 0,
+      dwellAnchor: null,
+      dwellProgress: 0,
+      lastFillTime: 0
+    };
+
+    const HAND_CONNECTIONS = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12],
+      [9,13],[13,14],[14,15],[15,16],
+      [13,17],[17,18],[18,19],[19,20],[0,17]
+    ];
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function setStatus(msg) {
+      statusPill.textContent = msg;
+    }
+
+    // Build color swatches
+    PALETTE.forEach((c, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'swatch' + (i === 0 ? ' active' : '');
+      btn.style.background = c.hex;
+      btn.title = c.name;
+      btn.setAttribute('aria-label', `Warna ${c.name}`);
+      btn.addEventListener('click', () => {
+        currentColor = c.hex;
+        document.querySelectorAll('.swatch').forEach(el => el.classList.remove('active'));
+        btn.classList.add('active');
+        if (tool === 'eraser') setTool('brush');
+      });
+      paletteRow.appendChild(btn);
+    });
+
+    function resizeCanvases() {
+      const prevBitmap = drawCanvas.width > 0 && drawCanvas.height > 0
+        ? drawCtx.getImageData(0, 0, drawCanvas.width, drawCanvas.height)
+        : null;
+      const oldW = drawCanvas.width;
+      const oldH = drawCanvas.height;
+
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      sceneCanvas.width = Math.floor(viewW * dpr);
+      sceneCanvas.height = Math.floor(viewH * dpr);
+      sceneCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Cap drawCanvas resolution around 900px max dimension for instant mobile flood fill
+      const maxDim = Math.max(viewW, viewH);
+      drawScale = maxDim > 900 ? (900 / maxDim) : 1;
+      drawCanvas.width = Math.max(1, Math.round(viewW * drawScale));
+      drawCanvas.height = Math.max(1, Math.round(viewH * drawScale));
+
+      if (prevBitmap && oldW > 0 && oldH > 0) {
+        const tmp = document.createElement('canvas');
+        tmp.width = oldW;
+        tmp.height = oldH;
+        tmp.getContext('2d').putImageData(prevBitmap, 0, 0);
+        drawCtx.drawImage(tmp, 0, 0, drawCanvas.width, drawCanvas.height);
+      }
+    }
+    window.addEventListener('resize', resizeCanvases);
+    resizeCanvases();
+
+    // =========================================================================
+    // 2. UNDO STACK & DRAWING PRIMITIVES
+    // =========================================================================
+    function pushUndoState() {
+      try {
+        const snap = drawCtx.getImageData(0, 0, drawCanvas.width, drawCanvas.height);
+        undoStack.push(snap);
+        if (undoStack.length > MAX_UNDO) undoStack.shift();
+        btnUndo.disabled = undoStack.length === 0;
+      } catch (_) {}
+    }
+
+    function performUndo() {
+      if (undoStack.length === 0) return;
+      const prev = undoStack.pop();
+      if (prev.width === drawCanvas.width && prev.height === drawCanvas.height) {
+        drawCtx.putImageData(prev, 0, 0);
+      } else {
+        const tmp = document.createElement('canvas');
+        tmp.width = prev.width;
+        tmp.height = prev.height;
+        tmp.getContext('2d').putImageData(prev, 0, 0);
+        drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+        drawCtx.drawImage(tmp, 0, 0, drawCanvas.width, drawCanvas.height);
+      }
+      btnUndo.disabled = undoStack.length === 0;
+    }
+
+    function beginStroke(sx, sy) {
+      pushUndoState();
+      isDrawingStroke = true;
+      const dx = sx * drawScale;
+      const dy = sy * drawScale;
+      lastDrawPt = { x: dx, y: dy };
+      strokeStartPt = { x: dx, y: dy };
+      strokeLength = 0;
+
+      // Draw initial dot
+      drawCtx.save();
+      drawCtx.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
+      drawCtx.fillStyle = currentColor;
+      drawCtx.beginPath();
+      drawCtx.arc(dx, dy, (brushSize * drawScale) * 0.5, 0, Math.PI * 2);
+      drawCtx.fill();
+      drawCtx.restore();
+    }
+
+    function continueStroke(sx, sy) {
+      if (!isDrawingStroke || !lastDrawPt) return;
+      const dx = sx * drawScale;
+      const dy = sy * drawScale;
+      const segLen = Math.hypot(dx - lastDrawPt.x, dy - lastDrawPt.y);
+      if (segLen < 1.2) return;
+      strokeLength += segLen;
+
+      drawCtx.save();
+      drawCtx.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
+      drawCtx.strokeStyle = currentColor;
+      drawCtx.lineWidth = brushSize * drawScale;
+      drawCtx.lineCap = 'round';
+      drawCtx.lineJoin = 'round';
+      drawCtx.beginPath();
+      drawCtx.moveTo(lastDrawPt.x, lastDrawPt.y);
+      drawCtx.lineTo(dx, dy);
+      drawCtx.stroke();
+      drawCtx.restore();
+
+      lastDrawPt = { x: dx, y: dy };
+    }
+
+    function endStroke() {
+      if (!isDrawingStroke) return;
+
+      // Smart Auto-Close Loop: if user drew a circle/shape in mid-air and endpoints are close (< 36px),
+      // gently connect the tiny gap so Flood Fill stays neatly inside!
+      if (tool === 'brush' && strokeStartPt && lastDrawPt && strokeLength > 85 * drawScale) {
+        const gap = Math.hypot(lastDrawPt.x - strokeStartPt.x, lastDrawPt.y - strokeStartPt.y);
+        if (gap > 2 && gap < 38 * drawScale) {
+          drawCtx.save();
+          drawCtx.strokeStyle = currentColor;
+          drawCtx.lineWidth = brushSize * drawScale;
+          drawCtx.lineCap = 'round';
+          drawCtx.beginPath();
+          drawCtx.moveTo(lastDrawPt.x, lastDrawPt.y);
+          drawCtx.lineTo(strokeStartPt.x, strokeStartPt.y);
+          drawCtx.stroke();
+          drawCtx.restore();
+        }
+      }
+
+      isDrawingStroke = false;
+      lastDrawPt = null;
+      strokeStartPt = null;
+      strokeLength = 0;
+    }
+
+    // =========================================================================
+    // 3. FAST SCANLINE FLOOD FILL (Mewarnai di dalam lingkaran / bentuk!)
+    // =========================================================================
+    function hexToRgba(hex) {
+      const clean = hex.replace('#', '');
+      return [
+        parseInt(clean.slice(0, 2), 16),
+        parseInt(clean.slice(2, 4), 16),
+        parseInt(clean.slice(4, 6), 16),
+        255
+      ];
+    }
+
+    function floodFillAt(screenX, screenY) {
+      const w = drawCanvas.width;
+      const h = drawCanvas.height;
+      const startX = Math.max(0, Math.min(w - 1, Math.round(screenX * drawScale)));
+      const startY = Math.max(0, Math.min(h - 1, Math.round(screenY * drawScale)));
+
+      const img = drawCtx.getImageData(0, 0, w, h);
+      const data = img.data;
+      const [fr, fg, fb, fa] = hexToRgba(currentColor);
+
+      const startIdx = (startY * w + startX) * 4;
+      const tr = data[startIdx];
+      const tg = data[startIdx + 1];
+      const tb = data[startIdx + 2];
+      const ta = data[startIdx + 3];
+
+      // Already same color
+      if (ta > 200 && Math.abs(tr - fr) < 8 && Math.abs(tg - fg) < 8 && Math.abs(tb - fb) < 8) {
+        return false;
+      }
+
+      // Check if canvas is completely empty -> remind user to draw a shape first
+      let hasAnyInk = false;
+      for (let i = 3; i < data.length; i += 64) {
+        if (data[i] > 20) { hasAnyInk = true; break; }
+      }
+      if (!hasAnyInk) {
+        showToast('Gambar dulu lingkaran/bentuk pakai Kuas, lalu warnai dalamnya!');
+        return false;
+      }
+
+      const fillingTransparent = ta < 30;
+      const tol = 46;
+
+      function matchesTarget(pixelOffset) {
+        const a = data[pixelOffset + 3];
+        if (fillingTransparent) {
+          // Stop cleanly at anti-aliased stroke edges!
+          return a < 45;
+        }
+        return (
+          Math.abs(a - ta) <= tol &&
+          Math.abs(data[pixelOffset] - tr) <= tol &&
+          Math.abs(data[pixelOffset + 1] - tg) <= tol &&
+          Math.abs(data[pixelOffset + 2] - tb) <= tol
+        );
+      }
+
+      const visited = new Uint8Array(w * h);
+      const stack = new Int32Array(w * h);
+      let top = 0;
+      stack[top++] = startY * w + startX;
+
+      let filledCount = 0;
+      let touchedBorderEdges = 0;
+      let touchTop = false, touchBot = false, touchLeft = false, touchRight = false;
+
+      // Save undo snapshot before mutating
+      const backup = new Uint8ClampedArray(data);
+
+      while (top > 0) {
+        const pos = stack[--top];
+        const y = (pos / w) | 0;
+        let x = pos - y * w;
+
+        // Move left to find span start
+        while (x >= 0 && !visited[y * w + x] && matchesTarget((y * w + x) * 4)) {
+          x--;
+        }
+        x++;
+
+        let spanAbove = false;
+        let spanBelow = false;
+
+        while (x < w) {
+          const p = y * w + x;
+          const off = p * 4;
+          if (visited[p] || !matchesTarget(off)) break;
+
+          visited[p] = 1;
+          data[off] = fr;
+          data[off + 1] = fg;
+          data[off + 2] = fb;
+          data[off + 3] = fa;
+          filledCount++;
+
+          if (y === 0) touchTop = true;
+          if (y === h - 1) touchBot = true;
+          if (x === 0) touchLeft = true;
+          if (x === w - 1) touchRight = true;
+
+          if (y > 0) {
+            const up = (y - 1) * w + x;
+            const upMatch = !visited[up] && matchesTarget(up * 4);
+            if (!spanAbove && upMatch) {
+              stack[top++] = up;
+              spanAbove = true;
+            } else if (spanAbove && !upMatch) {
+              spanAbove = false;
+            }
+          }
+
+          if (y < h - 1) {
+            const dn = (y + 1) * w + x;
+            const dnMatch = !visited[dn] && matchesTarget(dn * 4);
+            if (!spanBelow && dnMatch) {
+              stack[top++] = dn;
+              spanBelow = true;
+            } else if (spanBelow && !dnMatch) {
+              spanBelow = false;
+            }
+          }
+
+          x++;
+        }
+      }
+
+      touchedBorderEdges = (touchTop ? 1 : 0) + (touchBot ? 1 : 0) + (touchLeft ? 1 : 0) + (touchRight ? 1 : 0);
+
+      // Leak guard: if user tried to fill inside a shape but the outline had a big gap,
+      // the flood would spill to all 4 edges of the screen! Prevent ruining the AR view!
+      if (fillingTransparent && touchedBorderEdges >= 3 && filledCount > w * h * 0.55) {
+        data.set(backup);
+        showToast('Bentuk belum tertutup rapat! Sambung dulu garisnya atau tap di dalam lingkaran.');
+        return false;
+      }
+
+      // 1-pixel fringe expansion into semi-transparent edge pixels so there's no white/transparent halo!
+      if (fillingTransparent && filledCount > 0) {
+        for (let y = 1; y < h - 1; y++) {
+          const row = y * w;
+          for (let x = 1; x < w - 1; x++) {
+            const p = row + x;
+            if (!visited[p]) {
+              const off = p * 4;
+              const a = data[off + 3];
+              if (a > 0 && a < 185) {
+                if (visited[p - 1] || visited[p + 1] || visited[p - w] || visited[p + w]) {
+                  data[off] = fr;
+                  data[off + 1] = fg;
+                  data[off + 2] = fb;
+                  data[off + 3] = 255;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      pushUndoState();
+      drawCtx.putImageData(img, 0, 0);
+      return true;
+    }
+
+    // =========================================================================
+    // 4. MEDIAPIPE HAND TRACKING (Front Camera, 1 Hand, Lightweight)
+    // =========================================================================
+    async function loadHandLandmarker() {
+      if (handLandmarker) return handLandmarker;
+      setStatus('Memuat AI deteksi jari (~7 MB)...');
+      const visionModule = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs');
+      const { FilesetResolver, HandLandmarker } = visionModule;
+
+      const wasmFileset = await FilesetResolver.forVisionTasks(
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm'
+      );
+      const modelUrl = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+      try {
+        handLandmarker = await HandLandmarker.createFromOptions(wasmFileset, {
+          baseOptions: { modelAssetPath: modelUrl, delegate: 'GPU' },
+          runningMode: 'VIDEO',
+          numHands: 1,
+          minHandDetectionConfidence: 0.5,
+          minHandPresenceConfidence: 0.5,
+          minTrackingConfidence: 0.45
+        });
+      } catch (gpuErr) {
+        handLandmarker = await HandLandmarker.createFromOptions(wasmFileset, {
+          baseOptions: { modelAssetPath: modelUrl, delegate: 'CPU' },
+          runningMode: 'VIDEO',
+          numHands: 1,
+          minHandDetectionConfidence: 0.5,
+          minHandPresenceConfidence: 0.5,
+          minTrackingConfidence: 0.45
+        });
+      }
+      return handLandmarker;
+    }
+
+    async function startFrontCamera() {
+      if (currentStream) {
+        currentStream.getTracks().forEach(t => t.stop());
+      }
+      currentStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: 'user',
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+          frameRate: { ideal: 30, max: 30 }
+        }
+      });
+      video.srcObject = currentStream;
+      await video.play();
+    }
+
+    function videoToScreen(nx, ny) {
+      const vw = video.videoWidth || 640;
+      const vh = video.videoHeight || 480;
+      const scale = Math.max(viewW / vw, viewH / vh);
+      const drawW = vw * scale;
+      const drawH = vh * scale;
+      const offsetX = (viewW - drawW) / 2;
+      const offsetY = (viewH - drawH) / 2;
+
+      // Mirror horizontally for natural front-camera drawing
+      const mx = 1 - nx;
+      return {
+        x: offsetX + mx * drawW,
+        y: offsetY + ny * drawH
+      };
+    }
+
+    function isFingerUp(lms, tipIdx, pipIdx) {
+      const wrist = lms[0];
+      const tipDist = Math.hypot(lms[tipIdx].x - wrist.x, lms[tipIdx].y - wrist.y);
+      const pipDist = Math.hypot(lms[pipIdx].x - wrist.x, lms[pipIdx].y - wrist.y);
+      return tipDist > pipDist * 1.07;
+    }
+
+    function processHand(landmarks) {
+      const now = performance.now();
+      const pts = landmarks.map(lm => videoToScreen(lm.x, lm.y));
+      latestHandPts = pts;
+
+      const indexUp = isFingerUp(landmarks, 8, 6);
+      const middleUp = isFingerUp(landmarks, 12, 10);
+      const ringUp = isFingerUp(landmarks, 16, 14);
+      const pinkyUp = isFingerUp(landmarks, 20, 18);
+
+      const palmSize = Math.hypot(landmarks[9].x - landmarks[0].x, landmarks[9].y - landmarks[0].y) || 0.12;
+      const pinchRatio = Math.hypot(landmarks[4].x - landmarks[8].x, landmarks[4].y - landmarks[8].y) / palmSize;
+      const isPinching = cursor.wasPinching ? (pinchRatio < 0.48) : (pinchRatio < 0.36);
+
+      const rawX = pts[8].x;
+      const rawY = pts[8].y;
+      if (!cursor.visible) {
+        cursor.smoothX = rawX;
+        cursor.smoothY = rawY;
+      } else {
+        // Smooth jitter reduction while staying snappy
+        cursor.smoothX += (rawX - cursor.smoothX) * 0.46;
+        cursor.smoothY += (rawY - cursor.smoothY) * 0.46;
+      }
+      cursor.visible = true;
+      cursor.x = cursor.smoothX;
+      cursor.y = cursor.smoothY;
+
+      // Avoid drawing behind bottom dock HUD
+      const inBottomDock = cursor.y > viewH - 122;
+      const inTopHud = cursor.y < 54;
+      const onCanvasArea = !inBottomDock && !inTopHud;
+
+      if (tool === 'fill') {
+        endStroke();
+        cursor.gesture = isPinching ? 'pinch' : 'hover';
+
+        // Way 1: Pinch thumb + index inside a shape -> instant Bucket Fill!
+        if (isPinching && !cursor.wasPinching && onCanvasArea && (now - cursor.lastFillTime > 500)) {
+          cursor.lastFillTime = now;
+          cursor.dwellStart = 0;
+          cursor.dwellProgress = 0;
+          const ok = floodFillAt(cursor.x, cursor.y);
+          if (ok) setStatus('Berhasil diwarnai! Pilih warna lain atau kembali ke Kuas.');
+        } else if (indexUp && !middleUp && !isPinching && onCanvasArea) {
+          // Way 2: Hold 1 index finger steady inside a shape for 0.65s -> auto Bucket Fill!
+          if (!cursor.dwellAnchor) {
+            cursor.dwellAnchor = { x: cursor.x, y: cursor.y };
+            cursor.dwellStart = now;
+          } else {
+            const moved = Math.hypot(cursor.x - cursor.dwellAnchor.x, cursor.y - cursor.dwellAnchor.y);
+            if (moved > 26) {
+              cursor.dwellAnchor = { x: cursor.x, y: cursor.y };
+              cursor.dwellStart = now;
+            }
+          }
+          const elapsed = now - cursor.dwellStart;
+          cursor.dwellProgress = Math.min(1, elapsed / 680);
+          if (cursor.dwellProgress >= 1 && (now - cursor.lastFillTime > 700)) {
+            cursor.lastFillTime = now;
+            cursor.dwellStart = now + 99999; // require moving finger before refilling
+            cursor.dwellProgress = 0;
+            const ok = floodFillAt(cursor.x, cursor.y);
+            if (ok) setStatus('Warna terisi! Geser jari ke bentuk lain.');
+          } else {
+            setStatus('Mode Isi Warna: jepit jempol+telunjuk atau tahan jari diam di dalam bentuk');
+          }
+        } else {
+          cursor.dwellAnchor = null;
+          cursor.dwellProgress = 0;
+          setStatus('Mode Isi Warna: arahkan jari ke dalam lingkaran lalu jepit (atau tap layar)');
+        }
+      } else {
+        // BRUSH or ERASER mode
+        cursor.dwellAnchor = null;
+        cursor.dwellProgress = 0;
+
+        // 1 index finger up only (middle & ring down, not pinching) -> DRAW!
+        const isDrawPose = indexUp && !middleUp && !ringUp && !isPinching && onCanvasArea;
+
+        if (isDrawPose) {
+          cursor.gesture = 'draw';
+          if (!isDrawingStroke) {
+            beginStroke(cursor.x, cursor.y);
+          } else {
+            continueStroke(cursor.x, cursor.y);
+          }
+          setStatus(tool === 'eraser'
+            ? 'Menghapus... (angkat 2 jari untuk berhenti)'
+            : 'Menggambar di udara... (angkat 2 jari untuk berhenti)');
+        } else {
+          if (isDrawingStroke) endStroke();
+          cursor.gesture = 'hover';
+          setStatus(tool === 'eraser'
+            ? 'Acungkan 1 telunjuk untuk menghapus'
+            : 'Acungkan 1 telunjuk untuk menggambar · 2 jari untuk pindah');
+        }
+      }
+
+      cursor.wasPinching = isPinching;
+    }
+
+    // =========================================================================
+    // 5. TOUCH / MOUSE SUPPORT (Works seamlessly alongside or without camera!)
+    // =========================================================================
+    let activeTouchId = null;
+
+    sceneCanvas.addEventListener('pointerdown', (e) => {
+      if (inputSource === 'idle') return;
+      if (e.clientY > viewH - 115 || e.clientY < 50) return;
+
+      sceneCanvas.setPointerCapture(e.pointerId);
+      activeTouchId = e.pointerId;
+
+      if (tool === 'fill') {
+        const ok = floodFillAt(e.clientX, e.clientY);
+        if (ok) setStatus('Area berhasil diwarnai!');
+        return;
+      }
+
+      beginStroke(e.clientX, e.clientY);
+    });
+
+    sceneCanvas.addEventListener('pointermove', (e) => {
+      if (activeTouchId !== e.pointerId) return;
+      if (tool !== 'fill') {
+        continueStroke(e.clientX, e.clientY);
+      }
+    });
+
+    function endTouch(e) {
+      if (activeTouchId !== e.pointerId) return;
+      activeTouchId = null;
+      endStroke();
+    }
+    sceneCanvas.addEventListener('pointerup', endTouch);
+    sceneCanvas.addEventListener('pointercancel', endTouch);
+
+    // =========================================================================
+    // 6. MAIN RENDER LOOP
+    // =========================================================================
+    function drawHandGuide(pts) {
+      sceneCtx.save();
+      sceneCtx.strokeStyle = 'rgba(255, 255, 255, 0.30)';
+      sceneCtx.lineWidth = 1.6;
+      sceneCtx.beginPath();
+      for (const [a, b] of HAND_CONNECTIONS) {
+        sceneCtx.moveTo(pts[a].x, pts[a].y);
+        sceneCtx.lineTo(pts[b].x, pts[b].y);
+      }
+      sceneCtx.stroke();
+
+      for (let i = 0; i < pts.length; i++) {
+        sceneCtx.beginPath();
+        sceneCtx.arc(pts[i].x, pts[i].y, i === 8 ? 5 : 2.5, 0, Math.PI * 2);
+        sceneCtx.fillStyle = i === 8 ? currentColor : 'rgba(255, 255, 255, 0.75)';
+        sceneCtx.fill();
+      }
+      sceneCtx.restore();
+    }
+
+    function drawCursor() {
+      if (!cursor.visible) return;
+      sceneCtx.save();
+      const r = tool === 'fill' ? 16 : Math.max(7, brushSize * 0.55);
+
+      // Outer ring
+      sceneCtx.beginPath();
+      sceneCtx.arc(cursor.x, cursor.y, r + 3, 0, Math.PI * 2);
+      sceneCtx.strokeStyle = cursor.gesture === 'draw' ? '#ffffff' : 'rgba(255,255,255,0.65)';
+      sceneCtx.lineWidth = cursor.gesture === 'draw' ? 2.5 : 1.8;
+      if (cursor.gesture === 'hover') sceneCtx.setLineDash([4, 4]);
+      sceneCtx.stroke();
+      sceneCtx.setLineDash([]);
+
+      // Inner color indicator
+      if (tool !== 'eraser') {
+        sceneCtx.beginPath();
+        sceneCtx.arc(cursor.x, cursor.y, tool === 'fill' ? 6 : r * 0.65, 0, Math.PI * 2);
+        sceneCtx.fillStyle = currentColor;
+        sceneCtx.fill();
+      }
+
+      // Fill dwell ring progress
+      if (tool === 'fill' && cursor.dwellProgress > 0.05) {
+        sceneCtx.beginPath();
+        sceneCtx.arc(cursor.x, cursor.y, r + 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cursor.dwellProgress);
+        sceneCtx.strokeStyle = '#38bdf8';
+        sceneCtx.lineWidth = 3.5;
+        sceneCtx.stroke();
+      }
+
+      sceneCtx.restore();
+    }
+
+    function renderLoop() {
+      requestAnimationFrame(renderLoop);
+
+      // 1. Hand inference
+      if (inputSource === 'camera' && handLandmarker && video.readyState >= 2) {
+        if (video.currentTime !== lastVideoTime) {
+          lastVideoTime = video.currentTime;
+          const res = handLandmarker.detectForVideo(video, performance.now());
+          if (res.landmarks && res.landmarks.length > 0) {
+            processHand(res.landmarks[0]);
+          } else {
+            latestHandPts = null;
+            cursor.visible = false;
+            cursor.wasPinching = false;
+            cursor.dwellProgress = 0;
+            if (isDrawingStroke) endStroke();
+          }
+        }
+      }
+
+      // 2. Background (White paper OR Live Front Camera)
+      if (paperMode || inputSource !== 'camera') {
+        sceneCtx.fillStyle = paperMode ? '#fafafa' : '#1b1a20';
+        sceneCtx.fillRect(0, 0, viewW, viewH);
+      } else if (video.readyState >= 2) {
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        const scale = Math.max(viewW / vw, viewH / vh);
+        const drawW = vw * scale;
+        const drawH = vh * scale;
+        const offsetX = (viewW - drawW) / 2;
+        const offsetY = (viewH - drawH) / 2;
+
+        sceneCtx.save();
+        sceneCtx.translate(viewW, 0);
+        sceneCtx.scale(-1, 1);
+        sceneCtx.drawImage(video, offsetX, offsetY, drawW, drawH);
+        sceneCtx.restore();
+      }
+
+      // 3. Composite user's drawing layer cleanly over camera/paper
+      sceneCtx.drawImage(drawCanvas, 0, 0, viewW, viewH);
+
+      // 4. Hand landmarks & active cursor
+      if (latestHandPts) {
+        drawHandGuide(latestHandPts);
+      }
+      drawCursor();
+    }
+
+    // =========================================================================
+    // 7. TOOLBAR & BUTTON HANDLERS
+    // =========================================================================
+    function setTool(newTool) {
+      tool = newTool;
+      endStroke();
+      toolBrushBtn.classList.toggle('active', tool === 'brush');
+      toolFillBtn.classList.toggle('active', tool === 'fill');
+      toolEraserBtn.classList.toggle('active', tool === 'eraser');
+
+      if (tool === 'fill') {
+        setStatus(inputSource === 'touch'
+          ? 'Mode Isi Warna: ketuk di dalam lingkaran untuk mewarnai!'
+          : 'Mode Isi Warna: arahkan jari ke dalam lingkaran lalu jepit (atau tahan diam)');
+      } else if (tool === 'eraser') {
+        setStatus('Mode Penghapus: acungkan 1 telunjuk (atau usap layar) untuk menghapus');
+      } else {
+        setStatus(inputSource === 'touch'
+          ? 'Mode Kuas: gambar lingkaran/bentuk di layar!'
+          : 'Mode Kuas: acungkan 1 telunjuk untuk menggambar · 2 jari untuk pindah');
+      }
+    }
+
+    toolBrushBtn.addEventListener('click', () => setTool('brush'));
+    toolFillBtn.addEventListener('click', () => setTool('fill'));
+    toolEraserBtn.addEventListener('click', () => setTool('eraser'));
+
+    sizeBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        brushSize = Number(btn.dataset.size) || 11;
+        sizeBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+      });
+    });
+
+    btnBgMode.addEventListener('click', () => {
+      paperMode = !paperMode;
+      btnBgMode.classList.toggle('active', paperMode);
+      btnBgMode.textContent = paperMode ? 'Kamera' : 'Kertas';
+    });
+
+    btnUndo.addEventListener('click', performUndo);
+
+    btnClear.addEventListener('click', () => {
+      pushUndoState();
+      drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+      showToast('Kanvas dibersihkan');
+    });
+
+    btnSave.addEventListener('click', () => {
+      const out = document.createElement('canvas');
+      out.width = viewW;
+      out.height = viewH;
+      const octx = out.getContext('2d');
+      if (paperMode || inputSource !== 'camera') {
+        octx.fillStyle = paperMode ? '#ffffff' : '#1b1a20';
+        octx.fillRect(0, 0, viewW, viewH);
+      } else if (video.readyState >= 2) {
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        const scale = Math.max(viewW / vw, viewH / vh);
+        const drawW = vw * scale;
+        const drawH = vh * scale;
+        octx.save();
+        octx.translate(viewW, 0);
+        octx.scale(-1, 1);
+        octx.drawImage(video, (viewW - drawW) / 2, (viewH - drawH) / 2, drawW, drawH);
+        octx.restore();
+      }
+      octx.drawImage(drawCanvas, 0, 0, viewW, viewH);
+
+      const link = document.createElement('a');
+      link.download = `gambar-udara-${Date.now()}.png`;
+      link.href = out.toDataURL('image/png');
+      link.click();
+      showToast('Gambar disimpan (PNG)!');
+    });
+
+    btnHelp.addEventListener('click', () => helpModal.classList.add('show'));
+    btnCloseHelp.addEventListener('click', () => helpModal.classList.remove('show'));
+    helpModal.addEventListener('click', (e) => { if (e.target === helpModal) helpModal.classList.remove('show'); });
+
+    btnStartCamera.addEventListener('click', async () => {
+      errorMsg.classList.remove('show');
+      btnStartCamera.disabled = true;
+      btnStartCamera.textContent = 'Menyiapkan Kamera Depan...';
+
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Browser ini belum mendukung kamera (harus dibuka lewat HTTPS).');
+        }
+        await startFrontCamera();
+        await loadHandLandmarker();
+
+        inputSource = 'camera';
+        statusDot.classList.add('live');
+        welcomeOverlay.classList.add('hidden');
+        setStatus('Kamera depan aktif! Acungkan 1 jari telunjuk untuk menggambar.');
+      } catch (err) {
+        console.error(err);
+        errorMsg.textContent = `Gagal menyalakan kamera: ${err.message || err}. Kamu tetap bisa coba Mode Sentuh Layar.`;
+        errorMsg.classList.add('show');
+        btnStartCamera.disabled = false;
+        btnStartCamera.textContent = 'Mulai Kamera Depan';
+      }
+    });
+
+    btnStartTouch.addEventListener('click', () => {
+      inputSource = 'touch';
+      paperMode = true;
+      btnBgMode.classList.add('active');
+      btnBgMode.textContent = 'Gelap';
+      statusDot.classList.add('touch');
+      welcomeOverlay.classList.add('hidden');
+      setStatus('Gambar lingkaran dengan Kuas, lalu pilih Isi Warna dan ketuk di dalamnya!');
+    });
+
+    requestAnimationFrame(renderLoop);
+  </script>
+</body>
+</html>
